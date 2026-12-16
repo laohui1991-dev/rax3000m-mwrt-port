@@ -1,0 +1,6 @@
+mwrt-rax3000m-overlay.tar.gz
+build_openwrt/
+output_firmware/
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,106 @@
+name: Build Mwrt-Port for CMCC RAX3000M NAND
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'NAND Flash / RAM Optimization Profile'
+        required: true
+        default: 'balanced'
+        type: choice
+        options:
+          - balanced
+          - lite
+          - openclash
+      immortalwrt_branch:
+        description: 'padavanonly/immortalwrt-mt798x branch'
+        required: true
+        default: 'openwrt-24.10'
+        type: string
+
+env:
+  PROFILE: ${{ github.event.inputs.profile || 'balanced' }}
+  IMMORTALWRT_BRANCH: ${{ github.event.inputs.immortalwrt_branch || 'openwrt-24.10' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Porting Kit
+        uses: actions/checkout@v4
+
+      - name: Free Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install OpenWrt Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache cmake cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib \
+            git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev \
+            libltdl-dev libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev libpython3-dev libreadline-dev \
+            libssl-dev libtool lrzsz mkisofs msmtp ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip \
+            python3-ply python3-docutils qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
+            uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
+
+      - name: Clone padavanonly/immortalwrt-mt798x
+        run: |
+          git clone --depth=1 -b "${{ env.IMMORTALWRT_BRANCH }}" https://github.com/padavanonly/immortalwrt-mt798x.git openwrt
+
+      - name: Add Feeds (PassWall / OpenClash / OAF) and Update
+        working-directory: openwrt
+        run: |
+          echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git;main" >> feeds.conf.default
+          echo "src-git passwall2 https://github.com/xiaorouji/openwrt-passwall2.git;main" >> feeds.conf.default
+          echo "src-git openclash https://github.com/vernesong/OpenClash.git;master" >> feeds.conf.default
+          echo "src-git oaf https://github.com/destan19/OpenAppFilter.git;master" >> feeds.conf.default
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Apply RAX3000M NAND Config & Mwrt Ported Overlay (LAN IP 192.168.6.1)
+        run: |
+          sed -i 's/192.168.1.1/192.168.6.1/g' openwrt/package/base-files/files/bin/config_generate
+          cp "configs/rax3000m-nand-${{ env.PROFILE }}.config" openwrt/.config
+          mkdir -p openwrt/files
+          if [ -f overlay/mwrt-rax3000m-overlay.tar.gz ]; then
+            tar -xzf overlay/mwrt-rax3000m-overlay.tar.gz -C openwrt/files
+          elif [ -d files ]; then
+            rsync -a files/ openwrt/files/
+          fi
+          chmod +x openwrt/files/etc/init.d/* openwrt/files/etc/uci-defaults/* openwrt/files/www/cgi-bin/* 2>/dev/null || true
+          chmod +x openwrt/files/usr/bin/* openwrt/files/usr/libexec/* openwrt/files/usr/libexec/rpcd/* 2>/dev/null || true
+          cd openwrt
+          make defconfig
+
+      - name: Download Sources
+        working-directory: openwrt
+        run: |
+          make download -j$(nproc)
+          find dl -size -1024c -exec rm -f {} \;
+
+      - name: Compile Firmware for cmcc_rax3000m-nand
+        working-directory: openwrt
+        run: |
+          make -j$(nproc) || make -j1 V=s
+
+      - name: Verify Firmware Size Fits 128MB SPI-NAND (~112MB UBI)
+        working-directory: openwrt
+        run: |
+          ls -lh bin/targets/mediatek/filogic/*rax3000m*
+          SYSUP=$(ls bin/targets/mediatek/filogic/*rax3000m-nand*sysupgrade*.bin | head -n1)
+          SZ=$(stat -c%s "$SYSUP")
+          MB=$((SZ / 1048576))
+          echo "Built sysupgrade image: $SYSUP (${MB} MB)"
+          if [ "$MB" -gt 78 ]; then
+            echo "::warning::Image is ${MB}MB — verify enough /overlay space remains on 112MB UBI!"
+          fi
+
+      - name: Upload RAX3000M NAND Firmware Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mwrt-port-rax3000m-nand-${{ env.PROFILE }}
+          path: openwrt/bin/targets/mediatek/filogic/*rax3000m-nand*
