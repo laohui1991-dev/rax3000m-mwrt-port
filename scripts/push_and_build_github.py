@@ -104,19 +104,23 @@ def collect_files():
             items.append((rel, full, mode))
     return items
 
-def wait_and_download(owner, repo, token, out_dir):
+def wait_and_download(owner, repo, token, out_dir, expected_sha=None):
     print('\n[4/4] 正在等待 GitHub Actions 启动并监听编译进度（约 25-45 分钟，可随时 Ctrl+C 退出并在网页查看）...')
     run_id = None
     run_url = f'https://github.com/{owner}/{repo}/actions'
-    for _ in range(20):
+    for _ in range(24):
         time.sleep(5)
         st, data = api('GET', f'https://api.github.com/repos/{owner}/{repo}/actions/runs?per_page=5', token)
         if st == 200 and data.get('workflow_runs'):
-            r = data['workflow_runs'][0]
-            run_id = r['id']
-            run_url = r['html_url']
-            print(f'已检测到云编译任务 #{r["run_number"]}: {run_url}')
-            break
+            for r in data['workflow_runs']:
+                if expected_sha and r.get('head_sha') != expected_sha:
+                    continue
+                run_id = r['id']
+                run_url = r['html_url']
+                print(f'已检测到云编译任务 #{r["run_number"]}: {run_url}')
+                break
+            if run_id:
+                break
     if not run_id:
         print(f'尚未检测到运行中的任务，请直接打开网页查看: {run_url}')
         return
@@ -284,7 +288,7 @@ def main():
     if profile != 'balanced':
         st, _ = api('POST', f'https://api.github.com/repos/{owner}/{repo}/actions/workflows/build-rax3000m-nand.yml/dispatches', token, {
             'ref': default_branch,
-            'inputs': {'profile': profile, 'immortalwrt_branch': 'openwrt-24.10'}
+            'inputs': {'profile': profile, 'immortalwrt_branch': 'openwrt-24.10-6.6'}
         })
         print(f'手动工作流触发返回 HTTP {st}')
     else:
@@ -299,7 +303,7 @@ def main():
         ans = input('\n是否保持窗口等待云编译完成并自动下载 .bin 刷机包到本地？[Y/n]: ').strip().lower()
         watch = (ans != 'n')
     if watch:
-        wait_and_download(owner, repo, token, os.path.join(PORT_DIR, 'output_firmware'))
+        wait_and_download(owner, repo, token, os.path.join(PORT_DIR, 'output_firmware'), expected_sha=commit['sha'])
 
 if __name__ == '__main__':
     main()

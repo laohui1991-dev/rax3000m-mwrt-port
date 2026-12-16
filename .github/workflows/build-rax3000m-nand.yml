@@ -15,14 +15,14 @@ on:
           - lite
           - openclash
       immortalwrt_branch:
-        description: 'padavanonly/immortalwrt-mt798x branch'
+        description: 'padavanonly/immortalwrt-mt798x-6.6 branch'
         required: true
-        default: 'openwrt-24.10'
+        default: 'openwrt-24.10-6.6'
         type: string
 
 env:
   PROFILE: ${{ github.event.inputs.profile || 'balanced' }}
-  IMMORTALWRT_BRANCH: ${{ github.event.inputs.immortalwrt_branch || 'openwrt-24.10' }}
+  IMMORTALWRT_BRANCH: ${{ github.event.inputs.immortalwrt_branch || 'openwrt-24.10-6.6' }}
 
 jobs:
   build:
@@ -47,15 +47,15 @@ jobs:
             python3-ply python3-docutils qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
             uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
 
-      - name: Clone padavanonly/immortalwrt-mt798x
+      - name: Clone padavanonly/immortalwrt-mt798x-6.6
         run: |
-          git clone --depth=1 -b "${{ env.IMMORTALWRT_BRANCH }}" https://github.com/padavanonly/immortalwrt-mt798x.git openwrt
+          git clone --depth=1 -b "${{ env.IMMORTALWRT_BRANCH }}" https://github.com/padavanonly/immortalwrt-mt798x-6.6.git openwrt
 
-      - name: Add Feeds (PassWall / OpenClash / OAF) and Update
+      - name: Add Feeds (PassWall2 / OpenClash / OAF) and Update
         working-directory: openwrt
         run: |
-          echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git;main" >> feeds.conf.default
-          echo "src-git passwall2 https://github.com/xiaorouji/openwrt-passwall2.git;main" >> feeds.conf.default
+          echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main" >> feeds.conf.default
+          echo "src-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git;main" >> feeds.conf.default
           echo "src-git openclash https://github.com/vernesong/OpenClash.git;master" >> feeds.conf.default
           echo "src-git oaf https://github.com/destan19/OpenAppFilter.git;master" >> feeds.conf.default
           ./scripts/feeds update -a
@@ -87,20 +87,20 @@ jobs:
         run: |
           make -j$(nproc) || make -j1 V=s
 
-      - name: Verify Firmware Size Fits 128MB SPI-NAND (~112MB UBI)
+      - name: Verify Firmware Size Fits 128MB SPI-NAND (~114MB UBI)
         working-directory: openwrt
         run: |
           ls -lh bin/targets/mediatek/filogic/*rax3000m*
-          SYSUP=$(ls bin/targets/mediatek/filogic/*rax3000m-nand*sysupgrade*.bin | head -n1)
+          SYSUP=$(ls bin/targets/mediatek/filogic/*rax3000m*sysupgrade*.bin | head -n1)
           SZ=$(stat -c%s "$SYSUP")
           MB=$((SZ / 1048576))
           echo "Built sysupgrade image: $SYSUP (${MB} MB)"
           if [ "$MB" -gt 78 ]; then
-            echo "::warning::Image is ${MB}MB — verify enough /overlay space remains on 112MB UBI!"
+            echo "::warning::Image is ${MB}MB — verify enough /overlay space remains on 114MB UBI!"
           fi
 
       - name: Upload RAX3000M NAND Firmware Artifact
         uses: actions/upload-artifact@v4
         with:
           name: mwrt-port-rax3000m-nand-${{ env.PROFILE }}
-          path: openwrt/bin/targets/mediatek/filogic/*rax3000m-nand*
+          path: openwrt/bin/targets/mediatek/filogic/*rax3000m*

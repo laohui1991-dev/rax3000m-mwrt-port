@@ -5,7 +5,7 @@ set -euo pipefail
 # Usage: ./scripts/build-immortalwrt-rax3000m.sh [balanced|lite|openclash] [branch]
 
 PROFILE="${1:-balanced}"
-BRANCH="${2:-openwrt-24.10}"
+BRANCH="${2:-openwrt-24.10-6.6}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PORT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 CFG="$PORT_DIR/configs/rax3000m-nand-${PROFILE}.config"
@@ -17,16 +17,16 @@ if [ ! -f "$CFG" ]; then
     exit 1
 fi
 
-echo "==> [1/5] Cloning padavanonly/immortalwrt-mt798x ($BRANCH) into $WORK_DIR"
+echo "==> [1/5] Cloning padavanonly/immortalwrt-mt798x-6.6 ($BRANCH) into $WORK_DIR"
 if [ ! -d "$WORK_DIR/.git" ]; then
-    git clone --depth=1 -b "$BRANCH" https://github.com/padavanonly/immortalwrt-mt798x.git "$WORK_DIR"
+    git clone --depth=1 -b "$BRANCH" https://github.com/padavanonly/immortalwrt-mt798x-6.6.git "$WORK_DIR"
 fi
 
 cd "$WORK_DIR"
 
 echo "==> [2/5] Updating feeds (PassWall2, OpenClash, OpenAppFilter)"
-grep -q "passwall_packages" feeds.conf.default || echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git;main" >> feeds.conf.default
-grep -q "passwall2" feeds.conf.default || echo "src-git passwall2 https://github.com/xiaorouji/openwrt-passwall2.git;main" >> feeds.conf.default
+grep -q "passwall_packages" feeds.conf.default || echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main" >> feeds.conf.default
+grep -q "passwall2" feeds.conf.default || echo "src-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git;main" >> feeds.conf.default
 grep -q "openclash" feeds.conf.default || echo "src-git openclash https://github.com/vernesong/OpenClash.git;master" >> feeds.conf.default
 grep -q "oaf" feeds.conf.default || echo "src-git oaf https://github.com/destan19/OpenAppFilter.git;master" >> feeds.conf.default
 ./scripts/feeds update -a
