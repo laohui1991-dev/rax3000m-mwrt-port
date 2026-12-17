@@ -78,6 +78,8 @@ jobs:
           grep -q '^CONFIG_MTK_CONNINFRA_APSOC_MT7981=y' .config || { echo "::error::CONFIG_MTK_CONNINFRA_APSOC_MT7981 missing after defconfig!"; exit 1; }
           grep -q '^CONFIG_MTK_FIRST_IF_MT7981=y' .config || { echo "::error::CONFIG_MTK_FIRST_IF_MT7981 missing after defconfig!"; exit 1; }
           grep -q '^CONFIG_WARP_CHIPSET="mt7981"' .config || { echo "::error::CONFIG_WARP_CHIPSET missing after defconfig!"; exit 1; }
+          ! grep -q '^CONFIG_MTK_PRE_CAL_TRX_SET1_SUPPORT=y' .config || { echo "::error::CONFIG_MTK_PRE_CAL_TRX_SET1_SUPPORT must be disabled for MT7981!"; exit 1; }
+          ! grep -q '^CONFIG_MTK_PRE_CAL_TRX_SET2_SUPPORT=y' .config || { echo "::error::CONFIG_MTK_PRE_CAL_TRX_SET2_SUPPORT must be disabled for MT7981!"; exit 1; }
           echo "MT7981 conninfra + mt_wifi + warp Kconfig sanity check PASSED!"
 
       - name: Cache OpenWrt Downloads (dl)
