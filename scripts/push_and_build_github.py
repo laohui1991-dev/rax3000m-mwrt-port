@@ -9,6 +9,7 @@ import getpass
 import io
 import json
 import os
+import ssl
 import sys
 import tarfile
 import time
@@ -58,6 +59,21 @@ def pack_overlay_archive():
     sz_mb = os.path.getsize(OVERLAY_TAR) / 1024 / 1024
     print(f'已将 {count} 个移植文件打包为单个归档: overlay/mwrt-rax3000m-overlay.tar.gz ({sz_mb:.2f} MB)')
 
+def _build_ssl_context():
+    ctx = ssl.create_default_context()
+    try:
+        ctx.load_default_certs()
+    except Exception:
+        pass
+    try:
+        import certifi
+        ctx.load_verify_locations(cafile=certifi.where())
+    except Exception:
+        pass
+    return ctx
+
+SSL_CTX = _build_ssl_context()
+
 def api(method, url, token, body=None, raw_bytes=False):
     data = json.dumps(body).encode('utf-8') if body is not None else None
     for attempt in range(6):
@@ -69,7 +85,7 @@ def api(method, url, token, body=None, raw_bytes=False):
         if data is not None:
             req.add_header('Content-Type', 'application/json')
         try:
-            with urllib.request.urlopen(req, timeout=180) as resp:
+            with urllib.request.urlopen(req, timeout=180, context=SSL_CTX) as resp:
                 raw = resp.read()
                 if raw_bytes:
                     return resp.status, raw
@@ -83,6 +99,10 @@ def api(method, url, token, body=None, raw_bytes=False):
                 time.sleep(wait)
                 continue
             return e.code, {'error': raw}
+        except (urllib.error.URLError, OSError) as e:
+            print(f'  本机网络/DNS 瞬时波动（{e}），10 秒后自动重连（第 {attempt+1}/6 次）...')
+            time.sleep(10)
+            continue
     return 403, {'error': 'Rate limit persisted after 6 retries'}
 
 def collect_files():

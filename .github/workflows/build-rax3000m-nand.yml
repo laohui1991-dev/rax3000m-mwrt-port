@@ -75,6 +75,18 @@ jobs:
           chmod +x openwrt/files/usr/bin/* openwrt/files/usr/libexec/* openwrt/files/usr/libexec/rpcd/* 2>/dev/null || true
           cd openwrt
           make defconfig
+          grep -q '^CONFIG_MTK_CONNINFRA_APSOC_MT7981=y' .config || { echo "::error::CONFIG_MTK_CONNINFRA_APSOC_MT7981 missing after defconfig!"; exit 1; }
+          grep -q '^CONFIG_MTK_FIRST_IF_MT7981=y' .config || { echo "::error::CONFIG_MTK_FIRST_IF_MT7981 missing after defconfig!"; exit 1; }
+          grep -q '^CONFIG_WARP_CHIPSET="mt7981"' .config || { echo "::error::CONFIG_WARP_CHIPSET missing after defconfig!"; exit 1; }
+          echo "MT7981 conninfra + mt_wifi + warp Kconfig sanity check PASSED!"
+
+      - name: Cache OpenWrt Downloads (dl)
+        uses: actions/cache@v4
+        with:
+          path: openwrt/dl
+          key: openwrt-dl-${{ env.IMMORTALWRT_BRANCH }}-${{ env.PROFILE }}-${{ hashFiles('configs/*.config') }}
+          restore-keys: |
+            openwrt-dl-${{ env.IMMORTALWRT_BRANCH }}-
 
       - name: Download Sources
         working-directory: openwrt
